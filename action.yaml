@@ -1,0 +1,64 @@
+name: tfslack
+description: Post a one-line Slack message per Terraform apply job. A later success is posted as a broadcast reply to the unresolved failure.
+author: tfslack contributors
+
+inputs:
+  slack_bot_token:
+    description: Slack bot token. Needs chat:write, and channels:history (public) or groups:history (private) to thread replies under a failure.
+    required: true
+  channel:
+    description: Slack channel ID (not the channel name).
+    required: true
+  targets:
+    description: 'JSON array of stack names, e.g. ["gcp-a","gcp-b"]. Each one must match an apply job (see job_name).'
+    required: true
+  job_name:
+    description: 'Name of the apply job of a stack. {target} is replaced by the stack name. A reusable-workflow caller prefix is ignored.'
+    required: false
+    default: 'apply ({target})'
+  success_template:
+    description: 'Message for a successful apply. Placeholders: {stack} {result} {add} {change} {destroy} {pr} {run_url} {sha} {repository} {actor}.'
+    required: false
+    default: '🟢 [{stack}] {result} ({pr})'
+  failure_template:
+    description: 'Message for a failed apply. Same placeholders as success_template plus {error}.'
+    required: false
+    default: '🔴 [{stack}] apply failed: {error} ({pr}, <{run_url}|run>)'
+  log_file:
+    description: 'Same-job mode. Path of a file holding the terraform output (terraform apply 2>&1 | tee apply.log). Use it in a last step with if: always(); no separate job and no actions:read are needed. targets must then hold exactly one stack.'
+    required: false
+    default: ''
+  status:
+    description: 'Result of the apply in log_file mode: success or failure. Pass the job.status expression.'
+    required: false
+    default: ''
+  github_token:
+    description: Needs actions:read (jobs and logs) and pull-requests:read (PR lookup).
+    required: false
+    default: ${{ github.token }}
+  sha:
+    description: Commit that was applied. Used to find the PR.
+    required: false
+    default: ${{ github.sha }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SLACK_BOT_TOKEN: ${{ inputs.slack_bot_token }}
+        CHANNEL: ${{ inputs.channel }}
+        TARGETS: ${{ inputs.targets }}
+        JOB_NAME: ${{ inputs.job_name }}
+        SUCCESS_TEMPLATE: ${{ inputs.success_template }}
+        FAILURE_TEMPLATE: ${{ inputs.failure_template }}
+        GH_TOKEN: ${{ inputs.github_token }}
+        SHA: ${{ inputs.sha }}
+        LOG_FILE: ${{ inputs.log_file }}
+        STATUS: ${{ inputs.status }}
+        REPO: ${{ github.repository }}
+        SERVER_URL: ${{ github.server_url }}
+        RUN_ID: ${{ github.run_id }}
+        RUN_ATTEMPT: ${{ github.run_attempt }}
+        ACTOR: ${{ github.actor }}
+      run: python3 "${{ github.action_path }}/notify.py"
